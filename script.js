@@ -80,3 +80,46 @@ form.addEventListener('submit',async e=>{
   }
 });
 })();
+
+// ---- ASTRAE synastry (compatibility) ----
+(function(){
+const SIGNS=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
+const PLANETS=["Sun","Moon","Mercury","Venus","Mars","Jupiter","Saturn","Uranus","Neptune","Pluto"];
+const norm=d=>((d%360)+360)%360;
+function tzOff(tz,date){const dtf=new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});const p={};dtf.formatToParts(date).forEach(x=>p[x.type]=x.value);return (Date.UTC(+p.year,+p.month-1,+p.day,+p.hour%24,+p.minute,+p.second)-date.getTime())/60000;}
+async function chart(dateStr,timeStr,place){
+  const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name='+encodeURIComponent(place));
+  const j=await r.json(); if(!j.results||!j.results.length) throw new Error('place');
+  const g=j.results[0]; const[y,mo,da]=dateStr.split('-').map(Number); const[hh,mm]=(timeStr||'12:00').split(':').map(Number);
+  let utc=new Date(Date.UTC(y,mo-1,da,hh,mm)); utc=new Date(utc.getTime()-tzOff(g.timezone,utc)*60000);
+  const pts={}; PLANETS.forEach(n=>{pts[n]=norm(Astronomy.Ecliptic(Astronomy.GeoVector(n,utc,false)).elon);});
+  return pts;
+}
+const MEAN={Conjunction:'a powerful merging of energies',Sextile:'an easy, friendly spark',Square:'friction that creates growth',Trine:'a natural, flowing harmony',Opposition:'a magnetic push-and-pull'};
+const form=document.getElementById('synForm'); if(!form) return;
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const out=document.getElementById('synResults');
+  const n1=document.getElementById('synName1').value.trim()||'Person one';
+  const n2=document.getElementById('synName2').value.trim()||'Person two';
+  out.innerHTML='<p class="chart-note">Comparing your charts…</p>';
+  try{
+    const a=await chart(document.getElementById('synDate1').value,document.getElementById('synTime1').value,document.getElementById('synPlace1').value);
+    const b=await chart(document.getElementById('synDate2').value,document.getElementById('synTime2').value,document.getElementById('synPlace2').value);
+    const defs=[[0,'Conjunction',8,2],[60,'Sextile',4,2],[90,'Square',6,-1],[120,'Trine',6,3],[180,'Opposition',8,0]];
+    const hits=[]; let score=50;
+    for(const p of PLANETS) for(const q of PLANETS){
+      let d=Math.abs(norm(a[p]-b[q])); if(d>180)d=360-d;
+      for(const[ang,name,orb,pts]of defs){ if(Math.abs(d-ang)<=orb){ hits.push({p,q,name}); score+=pts; break; } }
+    }
+    score=Math.max(5,Math.min(98,score));
+    const key=hits.filter(h=>['Sun','Moon','Venus','Mars'].includes(h.p)&&['Sun','Moon','Venus','Mars'].includes(h.q));
+    const show=(key.length?key:hits).slice(0,12);
+    let html=`<h3 class="chart-title">${n1} ✦ ${n2}</h3><p class="chart-note">${n1}: Sun in ${SIGNS[Math.floor(a.Sun/30)]}, Moon in ${SIGNS[Math.floor(a.Moon/30)]} · ${n2}: Sun in ${SIGNS[Math.floor(b.Sun/30)]}, Moon in ${SIGNS[Math.floor(b.Moon/30)]}</p>`;
+    html+=`<p class="syn-score">${score}%</p><p class="chart-note">overall cosmic compatibility</p>`;
+    html+='<div class="chart-grid">'+show.map(h=>`<article class="chart-card"><h3>${n1}'s ${h.p} ${h.name} ${n2}'s ${h.q}</h3><p>${MEAN[h.name]} between ${n1}'s ${h.p} and ${n2}'s ${h.q}.</p></article>`).join('')+'</div>';
+    html+=`<p class="chart-note">${hits.length} synastry aspects found between your charts. Premium and VIP members get the full love and relationship interpretation.</p>`;
+    out.innerHTML=html; out.scrollIntoView({behavior:'smooth'});
+  }catch(err){ out.innerHTML='<p class="chart-note">I couldn\'t find one of those birthplaces. Try city and state or country for both people.</p>'; }
+});
+})();

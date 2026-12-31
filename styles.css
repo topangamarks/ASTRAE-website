@@ -11,3 +11,5 @@
 .chart-title{text-align:center;font-size:1.6rem}
 .chart-note{text-align:center;opacity:.85}
 .chart-summary{max-width:820px;margin:0 auto;text-align:center}
+.syn-person{border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:16px;display:grid;gap:12px}
+.syn-score{text-align:center;font-size:3rem;margin:10px 0 0}
